@@ -1,7 +1,7 @@
 # Free Supabase projects pause after a quiet week; one tiny query a day keeps sync awake.
 name: keep sync awake
 on:
-  schedule: [{ cron: "0 3 * * *" }]
+  schedule: [{ cron: "0 */6 * * *" }]
   workflow_dispatch:
 jobs:
   ping:

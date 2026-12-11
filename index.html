@@ -249,6 +249,7 @@ dialog::backdrop{background:rgba(20,30,26,.35)}
 
 <dialog id="linkDlg">
   <h2>Share progress with another device</h2>
+  <p class="fb ok" id="linkNote" hidden>You opened a sync link. Tap <b>Link this device</b> below to share progress with that device.</p>
   <p class="small">Every device with the same sync code shares one progress record. This device's code:</p>
   <p class="code" id="myCode"></p>
   <p class="small"><b>Phone:</b> open this link on your phone (send it to yourself in any messenger). It links automatically.</p>
@@ -303,14 +304,13 @@ let CODE = store.get('css.code', null); if (!normCode(CODE)) { CODE = newCode();
 let VIEW = store.get('css.view', 'cards');
 const STAT = { n: 0, ok: 0 }; // this browser session
 
+let PENDING = null; // code from a #sync= link, waiting for the user to accept it in the Link dialog
 function hashLink() {
   const m = location.hash.match(/sync=([a-z0-9-]+)/i);
   if (!m) return;
-  const c = normCode(m[1]);
   history.replaceState(null, '', location.pathname + location.search);
-  if (c && c !== CODE && confirm(`Link this device to sync code ${c}?\n\nProgress on this device will be merged into it and shared with every device that uses this code. Only accept links you made yourself.`)) {
-    CODE = c; store.set('css.code', CODE); toast('Device linked — merging progress…');
-  }
+  const c = normCode(m[1]);
+  if (c && c !== CODE) PENDING = c;
 }
 hashLink();
 
@@ -395,9 +395,12 @@ function ago(t) { const s = (Date.now() - t) / 1000; return s < 45 ? 'just now' 
 function showSync(msg) {
   const el = $('#syncStatus');
   el.classList.toggle('err', !msg && !!syncErr);
-  el.textContent = msg || syncErr || (lastSync ? `Synced ${ago(lastSync)} · phone + laptop share progress` : 'Not synced yet');
+  const others = Object.keys(S.log).filter(d => d !== DEV).length;
+  el.textContent = msg || syncErr || (!lastSync ? 'Not synced yet'
+    : others ? `Synced ${ago(lastSync)} · shared with ${others} other device${others > 1 ? 's' : ''}`
+    : `Backed up ${ago(lastSync)} · this device only — use Link a device to share`);
 }
-function refreshAfterSync() { renderRail(); if (VIEW === 'library' || VIEW === 'progress') render(); else if (VIEW === 'cards') updateCounts(); }
+function refreshAfterSync() { renderRail(); if (VIEW === 'progress') render(); else if (VIEW === 'library') $('#libBody').innerHTML = libRows(); else if (VIEW === 'cards') updateCounts(); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); else if (syncT) sync(); });
 addEventListener('online', sync);
 setInterval(() => { if (document.visibilityState === 'visible') sync(); }, 90e3);
@@ -875,7 +878,7 @@ document.addEventListener('click', ev => {
     case 'clearsel': P.lessons = []; return resetSet();
     case 'newlab': if (LAB.tab === 'clock') newClock(); else newMap(); return renderLabs();
     case 'syncnow': return sync();
-    case 'link': return openLink();
+    case 'link': return openLink('');
     case 'copylink': return copyLink();
     case 'usecode': return useCode();
     case 'closedlg': return $('#linkDlg').close();
@@ -915,7 +918,7 @@ document.addEventListener('keydown', ev => {
 
 /* ---------- link devices, save / restore ---------- */
 function linkURL() { return `${location.origin}${location.pathname}#sync=${CODE}`; }
-function openLink() { $('#myCode').textContent = CODE; $('#myLink').value = linkURL(); $('#codeIn').value = ''; $('#linkDlg').showModal(); }
+function openLink(prefill) { $('#myCode').textContent = CODE; $('#myLink').value = linkURL(); $('#codeIn').value = prefill || ''; $('#linkNote').hidden = !prefill; $('#linkDlg').showModal(); }
 function copyLink() {
   const done = () => toast('Link copied — open it on your other device');
   if (navigator.clipboard) navigator.clipboard.writeText(linkURL()).then(done, () => { $('#myLink').select(); toast('Select and copy the link'); });
@@ -945,6 +948,7 @@ function importData(input) {
 render();
 showSync();
 sync();
+if (PENDING) openLink(PENDING);
 })();
 </script>
 </body>
